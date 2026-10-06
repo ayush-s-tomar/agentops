@@ -92,7 +92,9 @@ streamlit run dashboard/app.py
 ```
 
 Data lives in Postgres, so it survives Streamlit Cloud redeploys — unlike
-a local file, which would reset whenever the app restarts.
+a local file, which would reset whenever the app restarts. **It does not
+survive Supabase's own free-tier pause**, though — see
+[Known Limitations](#known-limitations).
 
 ### Deploying
 
@@ -145,6 +147,7 @@ def research_node(state: AgentState) -> dict:
 - **Cost formula is a placeholder** — `tracer/trace.py` currently estimates cost from token counts using approximate pricing, not the exact per-model Groq pricing tiers; numbers on the dashboard are directionally correct, not billing-accurate yet.
 - **Eval score being traced is itself a placeholder** in AgentLoop — the regression check is real and functional, but the quality signal it's watching isn't yet a robust report-quality metric (e.g., an LLM-as-judge score). The regression *mechanism* is proven; the metric it's protecting is the next thing to harden.
 - **Single agent instrumented so far** — only AgentLoop is wired in today, so cross-agent cost/latency comparison (the next milestone below) isn't available yet.
+- **Free-tier Supabase project can pause itself from inactivity.** Supabase's free tier pauses a project after a period with no activity, and a paused project stops accepting connections until manually restored — this isn't hypothetical: [AskMyDocs](https://github.com/ayush-s-tomar/intellect-docs-ai) hit this exact failure in production, where its free Supabase and Upstash databases went inactive and broke the live demo until they were manually restored. AgentOps has the same exposure: no health-check ping currently keeps this project's Supabase instance warm, so a long enough gap between traced runs could pause it and break tracing silently until someone notices the dashboard has gone quiet.
 
 ---
 
@@ -156,6 +159,9 @@ def research_node(state: AgentState) -> dict:
   pricing tiers as they're confirmed
 - Replace the placeholder eval score in AgentLoop with a real metric
   (e.g. report-quality LLM-as-judge)
+- Add a scheduled health-check ping to this project's Supabase instance,
+  the same pattern ResumeIQ and AskMyDocs use, so free-tier inactivity
+  pausing can't silently break tracing
 
 ---
 
