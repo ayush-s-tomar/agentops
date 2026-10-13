@@ -10,7 +10,7 @@ dashboard with automatic eval-regression flags when a prompt or model
 change drops quality below a rolling baseline.
 
 **TL;DR**
-- 📡 **Traces a real production agent, not a demo** — [AgentLoop](https://agentloop.streamlit.app/)'s live runs feed this dashboard end-to-end; every number on it comes from an actual multi-step research agent in use, not synthetic sample data.
+- 📡 **Traces a real production agent, not a demo** — [AgentLoop](https://agentloop.onrender.com/)'s live runs feed this dashboard end-to-end; every number on it comes from an actual multi-step research agent in use, not synthetic sample data.
 - 🚨 **Automatic regression detection** — flags when a prompt or model change drops an agent's own eval score below its rolling baseline, so quality drops surface on the dashboard instead of going unnoticed.
 - 🔌 **Drop-in instrumentation** — one `@traced` decorator wraps any LLM-calling function; works with LangGraph or plain-Python agents, not tied to one framework.
 - 🎯 **Built to plug into eval harnesses I already maintain**, not to replace them — see [Why not Langfuse / Helicone / Arize](#why-not-langfuse--helicone--arize) below.
@@ -108,7 +108,7 @@ survive Supabase's own free-tier pause**, though — see
 
 ## Instrumenting a real agent
 
-This is how [AgentLoop](https://agentloop.streamlit.app/) is wired in —
+This is how [AgentLoop](https://agentloop.onrender.com/) is wired in —
 the same pattern applies to any LangGraph or plain-Python agent:
 
 1. Copy `tracer/` into the target project's repo.
