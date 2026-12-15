@@ -4,10 +4,37 @@ import unittest
 
 import pandas as pd
 
-from dashboard.trace_view import prepare_trace_views
+from dashboard.trace_view import filter_trace_rows, prepare_trace_views
 
 
 class PrepareTraceViewsTests(unittest.TestCase):
+    def test_search_treats_regex_metacharacters_as_literal_text(self):
+        rows = pd.DataFrame(
+            {
+                "agent_name": ["ExampleAgent", "OtherAgent"],
+                "step_name": ["research [docs]", "research docs"],
+                "run_id": ["run-1", "run-2"],
+                "error": [None, None],
+            }
+        )
+
+        result = filter_trace_rows(rows, "[")
+
+        self.assertEqual(result["run_id"].tolist(), ["run-1"])
+
+    def test_search_is_case_insensitive_and_empty_search_keeps_all_rows(self):
+        rows = pd.DataFrame(
+            {
+                "agent_name": ["ExampleAgent", "OtherAgent"],
+                "step_name": ["research", "draft"],
+                "run_id": ["run-1", "run-2"],
+                "error": [None, None],
+            }
+        )
+
+        self.assertEqual(filter_trace_rows(rows, "EXAMPLE")["run_id"].tolist(), ["run-1"])
+        self.assertEqual(len(filter_trace_rows(rows, "  ")), 2)
+
     def test_preview_is_limited_but_export_keeps_all_rows(self):
         rows = pd.DataFrame(
             {

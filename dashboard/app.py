@@ -31,7 +31,7 @@ except Exception:
 
 from tracer.db import fetch_traces, fetch_eval_runs, init_db
 from eval.regression import check_regression
-from dashboard.trace_view import prepare_trace_views
+from dashboard.trace_view import filter_trace_rows, prepare_trace_views
 
 st.set_page_config(
     page_title="AgentOps | Agent observability",
@@ -335,10 +335,7 @@ with traces_tab:
     st.markdown("### Trace explorer")
     st.caption("Inspect individual instrumented steps. The table is a 500-row preview; CSV includes all matching loaded traces.")
     search_text = st.text_input("Search agent, step, run ID, or error", placeholder="e.g. research, timeout, or run ID")
-    trace_view = filtered.copy()
-    if search_text.strip():
-        searchable = trace_view[["agent_name", "step_name", "run_id", "error"]].fillna("").astype(str).agg(" ".join, axis=1)
-        trace_view = trace_view[searchable.str.contains(search_text.strip(), case=False, na=False)]
+    trace_view = filter_trace_rows(filtered.copy(), search_text)
     columns = ["started_at_fmt", "agent_name", "run_id", "step_name", "duration_ms", "input_tokens", "output_tokens", "estimated_cost_usd", "status", "error"]
     columns = [column for column in columns if column in trace_view.columns]
     trace_view = trace_view[columns]
