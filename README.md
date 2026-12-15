@@ -1,178 +1,154 @@
-# AgentOps — LLM Observability & Eval Dashboard
+# AgentOps — Observability for AI agents
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white) ![Postgres](https://img.shields.io/badge/Supabase-Postgres-3ECF8E?logo=supabase&logoColor=white) ![Status](https://img.shields.io/badge/status-live-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Database](https://img.shields.io/badge/Storage-Supabase%20Postgres-3ECF8E?logo=supabase&logoColor=white)
 
-**[Live Dashboard →](https://agentops-dashboard.streamlit.app/)**
+**[Open the AgentOps dashboard](https://agentops-dashboard.streamlit.app/)**
 
-Instruments LLM agents with tracing — latency, tokens, and cost per step —
-stores run history in Postgres (Supabase), and surfaces it in a Streamlit
-dashboard with automatic eval-regression flags when a prompt or model
-change drops quality below a rolling baseline.
+AgentOps is a small observability layer for LLM-powered agents. A Python decorator records what happens at each instrumented step—duration, token counts, estimated cost, and success or failure—then stores the trace in Postgres. A Streamlit dashboard turns those records into operational signals and tracks evaluation-score changes against a rolling baseline.
 
-**TL;DR**
-- 📡 **Traces a real production agent, not a demo** — [AgentLoop](https://agentloop.onrender.com/)'s live runs feed this dashboard end-to-end; every number on it comes from an actual multi-step research agent in use, not synthetic sample data.
-- 🚨 **Automatic regression detection** — flags when a prompt or model change drops an agent's own eval score below its rolling baseline, so quality drops surface on the dashboard instead of going unnoticed.
-- 🔌 **Drop-in instrumentation** — one `@traced` decorator wraps any LLM-calling function; works with LangGraph or plain-Python agents, not tied to one framework.
-- 🎯 **Built to plug into eval harnesses I already maintain**, not to replace them — see [Why not Langfuse / Helicone / Arize](#why-not-langfuse--helicone--arize) below.
+The goal is focused: give an agent builder a clear way to inspect runs and notice quality or reliability changes, without replacing the agent's existing evaluation harness.
 
-<!-- TODO: add a screenshot or short GIF of the live dashboard here — cost/latency charts and the
-regression-flag view. This is the single highest-impact addition to this README: the entire
-deliverable is a visual dashboard, and right now there's no image of it anywhere in this file. -->
+## What it includes
 
----
+- **Drop-in step tracing:** `@traced` wraps synchronous Python functions without tying the instrumentation to a specific agent framework.
+- **Run context:** associate multiple traced steps with a single `run_id` and agent name.
+- **Operational views:** explore latency distributions, approximate spend, step outcomes, token usage, and recent errors.
+- **Quality watch:** compare the latest evaluation score with the mean of recent earlier scores and flag a configurable absolute drop.
+- **Useful dashboard controls:** filter by agent, time window, and status; search traces; and download the filtered trace view as CSV.
+- **Postgres persistence:** use Supabase Postgres for shared storage between instrumented agents and the dashboard.
 
-## 📚 Contents
+## How it works
 
-[Why Not Langfuse / Helicone / Arize](#why-not-langfuse--helicone--arize) · [Architecture](#architecture) · [Structure](#structure) · [Quick Start](#quick-start) · [Instrumenting a Real Agent](#instrumenting-a-real-agent) · [What This Demonstrates](#what-this-demonstrates) · [Known Limitations](#known-limitations) · [Next Steps](#next-steps) · [License](#license)
+```text
+Agent step
+  └─ @traced decorator
+       ├─ measures elapsed time
+       ├─ reads token counts from the returned dict, when provided
+       ├─ estimates cost from the model rates in tracer/trace.py
+       └─ writes a trace to Supabase Postgres
 
----
-
-## Why not Langfuse / Helicone / Arize?
-
-Built to plug directly into eval harnesses already maintained across other agents in this portfolio, rather than adopt a general-purpose platform — the regression check compares against scores those agents compute themselves, not a generic metric.
-
----
-
-## Architecture
-
-```
-Agent code (e.g. AgentLoop)
-      │
-      ▼
-@traced decorator wraps each LLM-calling step
-      │  (latency, tokens, cost estimate, step name)
-      ▼
-Postgres (Supabase) — run + step history
-      │
-      ├──► eval/regression.py — compares latest eval score vs rolling baseline
-      │
-      ▼
-Streamlit dashboard — cost, latency, pass/fail trends, regression flags
+Agent evaluation ── log_eval_score() ──► eval_runs table
+                                          │
+                                          ▼
+                               Streamlit dashboard
+                               charts · filters · CSV
+                               rolling regression check
 ```
 
-Traced agents and the dashboard are separate processes that only share the Postgres database — instrumenting a new agent means copying `tracer/` into it and pointing it at the same connection string, with no changes to the dashboard itself.
+The included `examples/example_agent.py` is a **synthetic demo**: it uses randomized token counts, scores, delays, and occasional simulated failures to populate the dashboard. It does not call Groq or another LLM API. An external project can copy `tracer/` and send its own real agent telemetry to the same database; for example, this project was designed alongside [AgentLoop](https://github.com/ayush-s-tomar/agentloop). The AgentLoop implementation itself is not included here.
 
----
+## Quick start
 
-## Structure
+### 1. Set up the database
 
+Create a Supabase project and copy its Postgres connection details from **Project Settings → Database**. For a deployed app, use the recommended connection string/host for your deployment environment. Put the values in `.env` locally, using `.env.example` as a template:
+
+```dotenv
+SUPABASE_DB_HOST=db.<project-ref>.supabase.co
+SUPABASE_DB_PORT=5432
+SUPABASE_DB_NAME=postgres
+SUPABASE_DB_USER=postgres
+SUPABASE_DB_PASSWORD=your_database_password
 ```
+
+The application creates the `traces` and `eval_runs` tables on startup. Keep `.env` private and never commit database credentials.
+
+### 2. Install and run
+
+**Windows PowerShell**
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Edit .env and set your Supabase credentials.
+python examples\example_agent.py
+streamlit run dashboard\app.py
+```
+
+**macOS / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+# Edit .env and set your Supabase credentials.
+python examples/example_agent.py
+streamlit run dashboard/app.py
+```
+
+Run the demo once to generate synthetic traces, then open the local URL printed by Streamlit. The demo requires a working Postgres connection because telemetry is persisted in the shared database.
+
+### 3. Deploy the dashboard
+
+Deploy `dashboard/app.py` on Streamlit Community Cloud and add the five `SUPABASE_DB_*` values from `.env` to the app's **Settings → Secrets** as TOML key/value entries. Streamlit secrets are bridged into environment variables by the dashboard at startup.
+
+The dashboard handles missing credentials and connection failures with an explanatory state. A public dashboard may display agent names, run identifiers, error messages, and evaluation notes: deploy privately or avoid sensitive data unless that exposure is intentional. Supabase free-tier projects may pause during inactivity.
+
+## Instrument your own agent
+
+Copy `tracer/` into the agent project, install the dependencies listed in `requirements.txt`, and wrap the synchronous steps you want to observe:
+
+```python
+from tracer.trace import set_run_context, traced
+from tracer.db import log_eval_score
+
+@traced(step_name="research", model="llama-3.3-70b-versatile")
+def research_node(state: dict) -> dict:
+    result = call_your_model(state)
+    return {
+        "answer": result.text,
+        "input_tokens": result.usage.input_tokens,
+        "output_tokens": result.usage.output_tokens,
+    }
+
+def run_agent(state: dict) -> dict:
+    run_id = set_run_context(agent_name="ResearchAgent")
+    result = research_node(state)
+    # Supply the score from your existing evaluation harness.
+    log_eval_score(run_id=run_id, agent_name="ResearchAgent", score=0.87)
+    return result
+```
+
+A returned dictionary with `input_tokens` and `output_tokens` enables the cost estimate. If token usage is unavailable, the trace still records latency and status. Call `set_run_context()` at the beginning of each run so its steps share the same run ID.
+
+## Project layout
+
+```text
 agentops/
-├── tracer/
-│   ├── __init__.py
-│   ├── db.py            # Postgres (Supabase) schema + insert/query helpers
-│   └── trace.py         # @traced decorator — wrap any agent function/LLM call
-├── eval/
-│   └── regression.py    # compares latest eval score vs rolling baseline
-├── dashboard/
-│   └── app.py            # Streamlit dashboard (cost, latency, pass/fail trends)
-├── examples/
-│   └── example_agent.py  # shows how to instrument a Groq call with @traced
+├── dashboard/app.py          # Streamlit dashboard and trace explorer
+├── tracer/db.py              # Postgres schema, inserts, and queries
+├── tracer/trace.py           # @traced decorator and model-cost estimates
+├── eval/regression.py        # Rolling evaluation-score comparison
+├── examples/example_agent.py # Synthetic two-step demo
+├── tests/test_regression.py  # Database-free regression logic tests
 ├── requirements.txt
 └── .env.example
 ```
 
----
+## Verify the regression logic
 
-## Quick start
-
-1. Create a free Supabase project (supabase.com) if you don't already have one.
-2. From the project's **Connect** panel, grab the Transaction Pooler
-   connection string, and drop the host/port/db/user/password into `.env`
-   (see `.env.example`). Tables are created automatically on first run —
-   no manual SQL needed.
+With the project dependencies installed, run:
 
 ```bash
-python -m venv venv
-venv\Scripts\activate        # Windows
-pip install -r requirements.txt
-cp .env.example .env         # add GROQ_API_KEY + Supabase DB credentials
-python examples/example_agent.py   # generates a few sample traces
-streamlit run dashboard/app.py
+python -m unittest discover -s tests -v
+python -m compileall -q dashboard tracer eval examples tests
 ```
 
-Data lives in Postgres, so it survives Streamlit Cloud redeploys — unlike
-a local file, which would reset whenever the app restarts. **It does not
-survive Supabase's own free-tier pause**, though — see
-[Known Limitations](#known-limitations).
+These checks do not require a live database. A separate smoke test against a disposable Supabase/Postgres project is still needed to verify deployment-specific networking and credentials.
 
-### Deploying
+## Current boundaries
 
-- Push this repo to GitHub, deploy `dashboard/app.py` on Streamlit Cloud.
-- In the app's Settings → Secrets, paste the same key/value pairs from
-  `.env` in TOML format. The dashboard bridges `st.secrets` into
-  `os.environ` at startup, so no code changes are needed between local
-  and deployed runs.
-
----
-
-## Instrumenting a real agent
-
-This is how [AgentLoop](https://agentloop.onrender.com/) is wired in —
-the same pattern applies to any LangGraph or plain-Python agent:
-
-1. Copy `tracer/` into the target project's repo.
-2. Wrap each LLM-calling function with `@traced`:
-
-```python
-from tracer.trace import traced, set_run_context
-
-@traced(step_name="research", model="openai/gpt-oss-20b")
-def research_node(state: AgentState) -> dict:
-    ...
-    return {**state, "input_tokens": ..., "output_tokens": ...}
-```
-
-3. Call `set_run_context(agent_name="YourAgent")` once at the start of a run.
-4. At the end of a run, call `log_eval_score(run_id, agent_name, score)`
-   with whatever eval metric the agent already computes.
-5. Add the same Supabase credentials to that project's `.env` (and its
-   Streamlit Cloud Secrets, if deployed) so both write to the same database.
-
----
-
-## What this demonstrates
-
-- Cost and latency tracing across multi-step agent runs, on a live
-  production agent — not just a synthetic demo
-- Automatic regression detection: flags when a prompt or model change
-  drops eval scores below a rolling baseline, catching quality drops
-  before they'd otherwise go unnoticed
-- A real, deployed ops dashboard reading from a real Postgres database
-
----
-
-## Known Limitations
-
-- **Cost formula is a placeholder** — `tracer/trace.py` currently estimates cost from token counts using approximate pricing, not the exact per-model Groq pricing tiers; numbers on the dashboard are directionally correct, not billing-accurate yet.
-- **Eval score being traced is itself a placeholder** in AgentLoop — the regression check is real and functional, but the quality signal it's watching isn't yet a robust report-quality metric (e.g., an LLM-as-judge score). The regression *mechanism* is proven; the metric it's protecting is the next thing to harden.
-- **Single agent instrumented so far** — only AgentLoop is wired in today, so cross-agent cost/latency comparison (the next milestone below) isn't available yet.
-- **Free-tier Supabase project can pause itself from inactivity.** Supabase's free tier pauses a project after a period with no activity, and a paused project stops accepting connections until manually restored — this isn't hypothetical: [AskMyDocs](https://github.com/ayush-s-tomar/intellect-docs-ai) hit this exact failure in production, where its free Supabase and Upstash databases went inactive and broke the live demo until they were manually restored. AgentOps has the same exposure: no health-check ping currently keeps this project's Supabase instance warm, so a long enough gap between traced runs could pause it and break tracing silently until someone notices the dashboard has gone quiet.
-
----
-
-## Next steps
-
-- Instrument a second agent (SalesAgent or AskMyDocs) so the dashboard
-  compares cost/latency across multiple production systems
-- Swap the placeholder cost formula in `tracer/trace.py` for exact Groq
-  pricing tiers as they're confirmed
-- Replace the placeholder eval score in AgentLoop with a real metric
-  (e.g. report-quality LLM-as-judge)
-- Add a scheduled health-check ping to this project's Supabase instance,
-  the same pattern ResumeIQ and AskMyDocs use, so free-tier inactivity
-  pausing can't silently break tracing
-
----
-
-## License
-
-<!-- TODO: no license is currently stated anywhere in this README. Every other project in this
-portfolio states MIT explicitly with a LICENSE file — confirm whether AgentOps should match
-that, then replace this section with the real license and add the badge to the top of the file. -->
+- **Cost is an estimate, not billing data.** Rates are approximate placeholders in `tracer/trace.py`; unknown model names use the default rate. Validate and maintain rates before making cost decisions.
+- **Regression is a simple signal.** It checks whether the latest score is more than `0.10` below the mean of up to five prior scores. It does not model prompt versions, cohorts, uncertainty, or metric direction.
+- **Instrumentation is synchronous.** A traced step writes directly to Postgres. This is appropriate for a low-volume portfolio project, but connection failures can affect the caller and high-throughput use would benefit from buffering or asynchronous writes.
+- **The checked-in demo is synthetic.** It demonstrates the telemetry path, not live model inference. External AgentLoop integration is outside this repository.
+- **No license is declared yet.** Reuse permissions are therefore not specified; add the intended license before inviting external reuse.
 
 ## Author
 
-**Ayush Singh Tomar** — [GitHub](https://github.com/ayush-s-tomar) · [LinkedIn](https://www.linkedin.com/in/ayushsinghtomar) · [Portfolio](https://ayush-s-tomar.vercel.app)
+**Ayush Singh Tomar** · [GitHub](https://github.com/ayush-s-tomar) · [LinkedIn](https://www.linkedin.com/in/ayushsinghtomar) · [Portfolio](https://ayush-s-tomar.vercel.app)
 
-Part of my AI developer portfolio — infrastructure for the agents themselves, not just another agent. See also: [AgentLoop](https://github.com/ayush-s-tomar/agentloop), the research agent this dashboard traces in production.
+AgentOps is the infrastructure layer in my AI portfolio: a focused tool for seeing how agent runs behave, not another chat agent.

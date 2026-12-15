@@ -1,7 +1,7 @@
 """
 The @traced decorator — drop this on any function that makes an LLM call
 or does agent work, and it logs latency, token usage, and estimated cost
-to the AgentOps SQLite db automatically.
+to the AgentOps Postgres database automatically.
 
 Usage:
     from tracer.trace import traced, set_run_context

@@ -46,7 +46,9 @@ def check_regression(agent_name: str, window: int = 5, threshold: float = 0.10):
 
     baseline = sum(history) / len(history)
     drop = baseline - latest
-    regressed = drop > threshold
+    # Avoid a false alert when a mathematically exact threshold is represented
+    # a few floating-point ulps above the configured value.
+    regressed = drop > threshold + 1e-12
 
     message = (
         f"Latest score {latest:.2f} is {drop:.2f} below the {window}-run "
