@@ -1,8 +1,10 @@
 # AgentOps — Observability for AI agents
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Database](https://img.shields.io/badge/Storage-Supabase%20Postgres-3ECF8E?logo=supabase&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Database](https://img.shields.io/badge/Storage-Supabase%20Postgres-3ECF8E?logo=supabase&logoColor=white) ![CI](https://github.com/ayush-s-tomar/agentops/actions/workflows/ci.yml/badge.svg)
 
 **[Open the AgentOps dashboard](https://agentops-dashboard.streamlit.app/)**
+
+![AgentOps dashboard overview with synthetic demo data](assets/agentops-dashboard.webp)
 
 AgentOps is a small observability layer for LLM-powered agents. A Python decorator records what happens at each instrumented step—duration, token counts, estimated cost, and success or failure—then stores the trace in Postgres. A Streamlit dashboard turns those records into operational signals and tracks evaluation-score changes against a rolling baseline.
 
@@ -14,7 +16,7 @@ The goal is focused: give an agent builder a clear way to inspect runs and notic
 - **Run context:** associate multiple traced steps with a single `run_id` and agent name.
 - **Operational views:** explore latency distributions, approximate spend, step outcomes, token usage, and recent errors.
 - **Quality watch:** compare the latest evaluation score with the mean of recent earlier scores and flag a configurable absolute drop.
-- **Useful dashboard controls:** filter by agent, time window, and status; search traces; and download the filtered trace view as CSV.
+- **Useful dashboard controls:** filter by agent, time window, and status; search traces; preview up to 500 matching traces; and download every matching loaded trace as CSV.
 - **Postgres persistence:** use Supabase Postgres for shared storage between instrumented agents and the dashboard.
 
 ## How it works
@@ -85,7 +87,7 @@ Run the demo once to generate synthetic traces, then open the local URL printed 
 
 Deploy `dashboard/app.py` on Streamlit Community Cloud and add the five `SUPABASE_DB_*` values from `.env` to the app's **Settings → Secrets** as TOML key/value entries. Streamlit secrets are bridged into environment variables by the dashboard at startup.
 
-The dashboard handles missing credentials and connection failures with an explanatory state. A public dashboard may display agent names, run identifiers, error messages, and evaluation notes: deploy privately or avoid sensitive data unless that exposure is intentional. Supabase free-tier projects may pause during inactivity.
+The dashboard handles missing credentials and connection failures with an explanatory state. It loads at most the latest 5,000 traces and 2,000 evaluation records, so **All available** means all rows in that loaded window—not an unlimited database history. The CSV includes all matching loaded traces, while the table is capped at a 500-row preview. A public dashboard may display agent names, run identifiers, error messages, and evaluation notes: deploy privately or avoid sensitive data unless that exposure is intentional. Supabase free-tier projects may pause during inactivity.
 
 ## Instrument your own agent
 
@@ -119,11 +121,14 @@ A returned dictionary with `input_tokens` and `output_tokens` enables the cost e
 ```text
 agentops/
 ├── dashboard/app.py          # Streamlit dashboard and trace explorer
+├── dashboard/trace_view.py   # Trace table preview and full filtered export
 ├── tracer/db.py              # Postgres schema, inserts, and queries
 ├── tracer/trace.py           # @traced decorator and model-cost estimates
 ├── eval/regression.py        # Rolling evaluation-score comparison
 ├── examples/example_agent.py # Synthetic two-step demo
 ├── tests/test_regression.py  # Database-free regression logic tests
+├── tests/test_trace_view.py  # Trace preview/export behavior tests
+├── .github/workflows/ci.yml  # Unit tests and syntax checks on pushes/PRs
 ├── requirements.txt
 └── .env.example
 ```

@@ -31,6 +31,7 @@ except Exception:
 
 from tracer.db import fetch_traces, fetch_eval_runs, init_db
 from eval.regression import check_regression
+from dashboard.trace_view import prepare_trace_views
 
 st.set_page_config(
     page_title="AgentOps | Agent observability",
@@ -142,7 +143,8 @@ with st.sidebar:
     st.caption("Trace performance, spend, and evaluation quality across agent runs.")
     st.divider()
     st.markdown('<div class="eyebrow">View controls</div>', unsafe_allow_html=True)
-    time_window = st.selectbox("Time range", ["7 days", "24 hours", "30 days", "All time"], index=0)
+    time_window = st.selectbox("Time range", ["7 days", "24 hours", "30 days", "All available"], index=0)
+    st.caption("Loads up to the latest 5,000 traces and 2,000 evaluations; “All available” spans only those loaded records.")
     status_filter = st.multiselect("Run status", ["success", "error"], default=["success", "error"])
     refresh = st.button("Refresh data", width="stretch")
     if refresh:
@@ -331,7 +333,7 @@ with overview_tab:
 
 with traces_tab:
     st.markdown("### Trace explorer")
-    st.caption("Inspect individual instrumented steps. Export the filtered view for deeper analysis.")
+    st.caption("Inspect individual instrumented steps. The table is a 500-row preview; CSV includes all matching loaded traces.")
     search_text = st.text_input("Search agent, step, run ID, or error", placeholder="e.g. research, timeout, or run ID")
     trace_view = filtered.copy()
     if search_text.strip():
@@ -339,9 +341,10 @@ with traces_tab:
         trace_view = trace_view[searchable.str.contains(search_text.strip(), case=False, na=False)]
     columns = ["started_at_fmt", "agent_name", "run_id", "step_name", "duration_ms", "input_tokens", "output_tokens", "estimated_cost_usd", "status", "error"]
     columns = [column for column in columns if column in trace_view.columns]
-    trace_view = trace_view[columns].sort_values("started_at_fmt", ascending=False).head(500)
+    trace_view = trace_view[columns]
+    trace_preview, trace_export = prepare_trace_views(trace_view)
     st.dataframe(
-        trace_view.rename(columns={
+        trace_preview.rename(columns={
             "started_at_fmt": "Started (UTC)", "agent_name": "Agent", "run_id": "Run ID",
             "step_name": "Step", "duration_ms": "Latency (ms)", "input_tokens": "Input tokens",
             "output_tokens": "Output tokens", "estimated_cost_usd": "Est. cost (USD)",
@@ -354,8 +357,8 @@ with traces_tab:
             "Started (UTC)": st.column_config.DatetimeColumn(format="MMM D, YYYY · HH:mm:ss"),
         },
     )
-    csv = trace_view.to_csv(index=False).encode("utf-8")
-    st.download_button("Download filtered traces · CSV", data=csv, file_name="agentops-traces.csv", mime="text/csv")
+    csv = trace_export.to_csv(index=False).encode("utf-8")
+    st.download_button("Download matching traces · CSV", data=csv, file_name="agentops-traces.csv", mime="text/csv")
 
 with eval_tab:
     st.markdown("### Evaluation history")
