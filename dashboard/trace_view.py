@@ -21,3 +21,12 @@ def prepare_trace_views(rows, preview_limit: int = 500):
     ordered = rows.sort_values("started_at_fmt", ascending=False)
     preview = ordered.head(max(0, preview_limit))
     return preview, ordered
+
+
+def should_fallback_to_all_available(selected_window, database_trace_count, window_trace_count):
+    """Return True when a non-All window is empty but the database has traces."""
+    return (
+        selected_window != "All available"
+        and database_trace_count > 0
+        and window_trace_count == 0
+    )

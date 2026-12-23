@@ -4,10 +4,31 @@ import unittest
 
 import pandas as pd
 
-from dashboard.trace_view import filter_trace_rows, prepare_trace_views
+from dashboard.trace_view import (
+    filter_trace_rows,
+    prepare_trace_views,
+    should_fallback_to_all_available,
+)
 
 
 class PrepareTraceViewsTests(unittest.TestCase):
+    def test_empty_selected_window_falls_back_when_database_has_traces(self):
+        self.assertTrue(
+            should_fallback_to_all_available(
+                "7 days",
+                database_trace_count=10,
+                window_trace_count=0,
+            )
+        )
+
+    def test_empty_selected_window_does_not_fallback_when_database_is_empty(self):
+        self.assertFalse(
+            should_fallback_to_all_available(
+                "7 days",
+                database_trace_count=0,
+                window_trace_count=0,
+            )
+        )
     def test_search_treats_regex_metacharacters_as_literal_text(self):
         rows = pd.DataFrame(
             {

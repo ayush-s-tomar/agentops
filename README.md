@@ -97,7 +97,7 @@ Copy `tracer/` into the agent project, install the dependencies listed in `requi
 from tracer.trace import set_run_context, traced
 from tracer.db import log_eval_score
 
-@traced(step_name="research", model="llama-3.3-70b-versatile")
+@traced(step_name="research", model="openai/gpt-oss-120b")
 def research_node(state: dict) -> dict:
     result = call_your_model(state)
     return {
@@ -150,7 +150,7 @@ These checks do not require a live database. A separate smoke test against a dis
 - **Regression is a simple signal.** It checks whether the latest score is more than `0.10` below the mean of up to five prior scores. It does not model prompt versions, cohorts, uncertainty, or metric direction.
 - **Instrumentation is synchronous.** A traced step writes directly to Postgres. This is appropriate for a low-volume portfolio project, but connection failures can affect the caller and high-throughput use would benefit from buffering or asynchronous writes.
 - **The checked-in demo is synthetic.** It demonstrates the telemetry path, not live model inference. External AgentLoop integration is outside this repository.
-- **No license is declared yet.** Reuse permissions are therefore not specified; add the intended license before inviting external reuse.
+- **License:** MIT License, Copyright (c) 2026 Ayush Singh Tomar.
 
 ## Author
 

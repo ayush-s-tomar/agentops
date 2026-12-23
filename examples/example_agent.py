@@ -18,7 +18,7 @@ from tracer.trace import traced, set_run_context
 from tracer.db import log_eval_score
 
 
-@traced(step_name="research", model="llama-3.1-8b-instant")
+@traced(step_name="research", model="openai/gpt-oss-20b")
 def research_step(query: str) -> dict:
     time.sleep(random.uniform(0.2, 0.6))  # simulate API latency
     return {
@@ -28,7 +28,7 @@ def research_step(query: str) -> dict:
     }
 
 
-@traced(step_name="draft_response", model="llama-3.3-70b-versatile")
+@traced(step_name="draft_response", model="openai/gpt-oss-120b")
 def draft_step(notes: str) -> dict:
     time.sleep(random.uniform(0.3, 0.9))
     # occasionally simulate a failure so the dashboard shows error handling
