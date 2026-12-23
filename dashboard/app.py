@@ -31,7 +31,11 @@ except Exception:
 
 from tracer.db import fetch_traces, fetch_eval_runs, init_db
 from eval.regression import check_regression
-from dashboard.trace_view import filter_trace_rows, prepare_trace_views
+from dashboard.trace_view import (
+    filter_trace_rows,
+    prepare_trace_views,
+    should_fallback_to_all_available,
+)
 
 st.set_page_config(
     page_title="AgentOps | Agent observability",
@@ -143,7 +147,14 @@ with st.sidebar:
     st.caption("Trace performance, spend, and evaluation quality across agent runs.")
     st.divider()
     st.markdown('<div class="eyebrow">View controls</div>', unsafe_allow_html=True)
-    time_window = st.selectbox("Time range", ["7 days", "24 hours", "30 days", "All available"], index=0)
+    time_window = st.selectbox(
+        "Time range",
+        ["7 days", "24 hours", "30 days", "All available"],
+        index=0,
+        key="time_window",
+    )
+    if st.session_state.pop("show_empty_window_caption", None):
+        st.caption("The selected time window was empty. Showing all available traces.")
     st.caption("Loads up to the latest 5,000 traces and 2,000 evaluations; “All available” spans only those loaded records.")
     status_filter = st.multiselect("Run status", ["success", "error"], default=["success", "error"])
     refresh = st.button("Refresh data", width="stretch")
@@ -224,7 +235,19 @@ else:
 now = pd.Timestamp.now(tz="UTC")
 window_days = {"24 hours": 1, "7 days": 7, "30 days": 30}.get(time_window)
 if window_days:
-    filtered = filtered[filtered["started_at_fmt"] >= now - pd.Timedelta(days=window_days)]
+    window_start = now - pd.Timedelta(days=window_days)
+    window_trace_count = len(
+        trace_df[trace_df["started_at_fmt"] >= window_start]
+    )
+    if should_fallback_to_all_available(
+        time_window,
+        database_trace_count=len(trace_df),
+        window_trace_count=window_trace_count,
+    ):
+        st.session_state["time_window"] = "All available"
+        st.session_state["show_empty_window_caption"] = True
+        st.rerun()
+    filtered = filtered[filtered["started_at_fmt"] >= window_start]
 
 agents_in_scope = [agent_filter] if agent_filter != "All agents" else all_agents
 visible_evals = eval_df.copy()
